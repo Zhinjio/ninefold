@@ -1,5 +1,9 @@
 # Changelog
 
+## Ninefold 1.2.1 (2026-12-09)
+
+- Supports Minecraft 26.4.
+
 ## Ninefold 1.2 (2026-11-24)
 
 - First release on Modrinth.

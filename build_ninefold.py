@@ -8,7 +8,7 @@ byte-identical UNION of the five module trees plus the shared global/ninefold fi
 
 Output layout per module (a standalone loadable datapack):
     <out>/ninefold_<module>/
-        pack.mcmeta                                    (min_format/max_format [121,0])
+        pack.mcmeta                                    (min_format [121,0], max_format [129,0])
         pack.png
         data/<namespace>/recipe/stack_<item>.json      shaped 3x3 -> bundle head
         data/<namespace>/advancement/<item>.json       display advancement (leaf-chain)
@@ -213,7 +213,7 @@ def copy_licenses(root):
 
 
 def pack_mcmeta(description):
-    return {"pack": {"description": description, "min_format": [121, 0], "max_format": [121, 0]}}
+    return {"pack": {"description": description, "min_format": [121, 0], "max_format": [129, 0]}}
 
 
 def rep_item_for(items):
