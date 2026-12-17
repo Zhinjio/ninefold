@@ -1,5 +1,9 @@
 # Changelog
 
+## Ninefold 1.2.2 (2026-12-16)
+
+- Works alongside Farmer's Delight: when it's installed, Ninefold leaves carrots, potatoes and beetroot to Farmer's Delight's crates, and those crates count toward the Raw Food capstone and The Whole Nine Yards.
+
 ## Ninefold 1.2.1 (2026-12-09)
 
 - Supports Minecraft 26.4.

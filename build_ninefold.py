@@ -65,10 +65,32 @@ def readable(item_id):
 # NiceRon, 2026-11-23).
 BUNDLE_BASE = "minecraft:music_disc_13"
 
+# Farmer's Delight crates use the same full 3x3 grid as our bundles for these items, so two recipes
+# would claim one input. When Farmer's Delight is loaded, Ninefold yields: its recipe and recipe-unlock
+# twin are skipped through Fabric resource conditions (ignored on servers without Fabric API, where
+# Farmer's Delight can't run anyway), and the capstones accept the crate in place of the bundle.
+# The crate is matched through an optional item tag, so nothing breaks when Farmer's Delight is absent.
+FD_MOD_ID = "farmersdelight"
+FD_CRATES = {
+    "carrot": "farmersdelight:carrot_crate",
+    "potato": "farmersdelight:potato_crate",
+    "beetroot": "farmersdelight:beetroot_crate",
+}
+FD_ABSENT = [{"condition": "fabric:not",
+              "value": {"condition": "fabric:all_mods_loaded", "values": [FD_MOD_ID]}}]
+
+
+def fd_tag(item_id):
+    return "ninefold:compat/%s_%s" % (FD_MOD_ID, FD_CRATES[item_id].split(":", 1)[1])
+
+
+def yields_to_fd(it):
+    return it["id"] in FD_CRATES
+
 
 def recipe(it):
     """Shaped 3x3 of the item -> 1 bundle head with all components (DESIGN §3/§5)."""
-    return {
+    r = {
         "type": "minecraft:crafting_shaped",
         "category": "misc",
         "pattern": ["###", "###", "###"],
@@ -95,6 +117,9 @@ def recipe(it):
             },
         },
     }
+    if yields_to_fd(it):
+        r = {"fabric:load_conditions": FD_ABSENT, **r}
+    return r
 
 
 def display_adv(it, ns):
@@ -120,7 +145,7 @@ def display_adv(it, ns):
 
 def recipe_unlock_adv(it, ns):
     """Hidden twin under minecraft:recipes/root — same full-stack criterion, grants recipe."""
-    return {
+    a = {
         "parent": "minecraft:recipes/root",
         "criteria": {
             "unlock_recipe": {
@@ -131,6 +156,9 @@ def recipe_unlock_adv(it, ns):
         "requirements": [["unlock_recipe"]],
         "rewards": {"recipes": ["%s:stack_%s" % (ns, it["id"])]},
     }
+    if yields_to_fd(it):
+        a = {"fabric:load_conditions": FD_ABSENT, **a}
+    return a
 
 # ---------- structural nodes ----------
 
@@ -161,10 +189,38 @@ def obtained_criterion(it):
     }
 
 
+def fd_crate_criterion(it):
+    """Alternative for items that yield to Farmer's Delight: holding its crate counts.
+    The tag's only entry is optional, so with Farmer's Delight absent it is empty and never matches."""
+    return {
+        "trigger": "minecraft:inventory_changed",
+        "conditions": {"items": [{"items": "#" + fd_tag(it["id"])}]},
+    }
+
+
+def obtained_criteria(items):
+    """Criteria plus requirements for 'obtain each bundle'; crate-or-bundle where we yield to FD."""
+    criteria, requirements = {}, []
+    for it in items:
+        criteria[it["id"]] = obtained_criterion(it)
+        if yields_to_fd(it):
+            alt = "%s_%s_crate" % (it["id"], FD_MOD_ID)
+            criteria[alt] = fd_crate_criterion(it)
+            requirements.append([it["id"], alt])
+        else:
+            requirements.append([it["id"]])
+    return criteria, requirements
+
+
+def fd_crate_tag(item_id):
+    return {"values": [{"id": FD_CRATES[item_id], "required": False}]}
+
+
 def capstone(mod_meta, items, rep_item):
     """Per-module capstone: 'obtained each bundle', goal frame, hangs as a distinguished
     leaf off the module node (never AS the parent — that would hide descendants; DESIGN §6)."""
     ns = mod_meta["namespace"]
+    criteria, requirements = obtained_criteria(items)
     return {
         "display": {
             "icon": {"id": rep_item["mc_item"]},
@@ -175,7 +231,8 @@ def capstone(mod_meta, items, rep_item):
             "announce_to_chat": False,
         },
         "parent": "%s:%s" % (ns, mod_meta["module"]),
-        "criteria": {it["id"]: obtained_criterion(it) for it in items},
+        "criteria": criteria,
+        "requirements": requirements,
     }
 
 
@@ -183,6 +240,7 @@ def grand_capstone(gc, all_items):
     """Shared ninefold:completionist — all 85 bundles, challenge frame, announced.
     Parent is global:zhinjio so it works in à-la-carte installs (criteria test inventory,
     not sibling advancements). Shipped byte-identical in every module (DESIGN §6/§8)."""
+    criteria, requirements = obtained_criteria(all_items)
     return {
         "display": {
             "icon": {"id": "minecraft:nether_star"},
@@ -193,7 +251,8 @@ def grand_capstone(gc, all_items):
             "announce_to_chat": True,
         },
         "parent": "global:zhinjio",
-        "criteria": {it["id"]: obtained_criterion(it) for it in all_items},
+        "criteria": criteria,
+        "requirements": requirements,
     }
 
 # ---------- filesystem / packaging ----------
@@ -250,6 +309,10 @@ def build_module(mod, mod_meta, items, gc, all_items, out_root):
         shutil.copy2(os.path.join(GLOBAL_SRC, name), os.path.join(gdst, name))
     dump(os.path.join(root, "data", "ninefold", "advancement", "completionist.json"),
          grand_capstone(gc, all_items))
+    # optional crate tags, referenced by the completionist in every module (byte-identical)
+    for item_id in sorted(FD_CRATES):
+        ns_, path = fd_tag(item_id).split(":", 1)
+        dump(os.path.join(root, "data", ns_, "tags", "item", path + ".json"), fd_crate_tag(item_id))
     return root
 
 
